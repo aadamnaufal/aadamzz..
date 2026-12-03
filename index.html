@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Aura Music - Pemutar Musik Modern</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#6366f1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <div class="ambient-container">
+    <div class="ambient-blob blob-1" id="ambientBlob1"></div>
+    <div class="ambient-blob blob-2" id="ambientBlob2"></div>
+  </div>
+
+  <div class="dynamic-island-wrapper">
+    <div class="dynamic-island" id="dynamicIsland">
+      <div class="island-collapsed-content">
+        <div class="island-left">
+          <img src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100&auto=format&fit=crop&q=60" alt="Cover" class="island-mini-art" id="islandMiniArt">
+          <div class="island-info">
+            <span class="island-title" id="islandTitle">Aura Music</span>
+            <span class="island-artist" id="islandArtist">Siap memutar musik</span>
+          </div>
+        </div>
+        <div class="island-right">
+          <div class="equalizer paused" id="equalizer">
+            <span></span><span></span><span></span>
+          </div>
+          <button class="island-mini-play" id="islandMiniPlayBtn">
+            <i class="fa-solid fa-play" id="islandMiniPlayIcon"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="island-expanded-content">
+        <div class="island-top-row">
+          <img src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100&auto=format&fit=crop&q=60" alt="Cover" class="island-large-art" id="islandLargeArt">
+          <div class="island-details">
+            <h4 id="islandExpTitle">Aura Music</h4>
+            <p id="islandExpArtist">Ketuk untuk memperkecil</p>
+          </div>
+          <button class="island-btn" id="islandCloseBtn">
+            <i class="fa-solid fa-chevron-up"></i>
+          </button>
+        </div>
+        <div class="island-controls">
+          <button class="island-btn" id="islandPrevBtn"><i class="fa-solid fa-backward-step"></i></button>
+          <button class="island-btn play-pause-big" id="islandPlayPauseBtn"><i class="fa-solid fa-play" id="islandPlayPauseIcon"></i></button>
+          <button class="island-btn" id="islandNextBtn"><i class="fa-solid fa-forward-step"></i></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-container">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon">
+          <i class="fa-solid fa-wave-square"></i>
+        </div>
+        <h1>Aura Music</h1>
+      </div>
+      <button class="install-btn" id="installAppBtn">
+        <i class="fa-solid fa-download"></i> Instal App
+      </button>
+    </header>
+
+    <div class="player-card" id="playerCard">
+      <div class="album-art-container">
+        <img src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=80" alt="Album Art" class="album-art" id="mainAlbumArt">
+      </div>
+
+      <div class="track-meta-section">
+        <div class="track-text">
+          <h3 id="mainTrackTitle">Pilih Lagu</h3>
+          <p id="mainTrackArtist">Jelajahi sumber musik di bawah</p>
+        </div>
+        <button class="like-btn" id="likeBtn">
+          <i class="fa-regular fa-heart" id="likeIcon"></i>
+        </button>
+      </div>
+
+      <div class="seekbar-container">
+        <input type="range" class="seekbar" id="progressBar" value="0" min="0" max="100" step="0.1">
+        <div class="time-info">
+          <span id="currentTime">00:00</span>
+          <span id="totalDuration">00:00</span>
+        </div>
+      </div>
+
+      <div class="controls-main">
+        <button class="control-btn" id="shuffleBtn" title="Shuffle">
+          <i class="fa-solid fa-shuffle"></i>
+        </button>
+        <button class="control-btn" id="prevBtn" title="Sebelumnya">
+          <i class="fa-solid fa-backward-step"></i>
+        </button>
+        <button class="control-btn play-pause" id="playPauseBtn" title="Play/Pause">
+          <i class="fa-solid fa-play" id="playPauseIcon"></i>
+        </button>
+        <button class="control-btn" id="nextBtn" title="Berikutnya">
+          <i class="fa-solid fa-forward-step"></i>
+        </button>
+        <button class="control-btn" id="repeatBtn" title="Repeat">
+          <i class="fa-solid fa-repeat"></i>
+        </button>
+      </div>
+    </div>
+
+
+    <div class="tabs-nav">
+      <button class="tab-btn active" data-tab="tab-search">
+        <i class="fa-solid fa-magnifying-glass"></i> Cari Lagu
+      </button>
+      <button class="tab-btn" data-tab="tab-yt">
+        <i class="fa-brands fa-youtube"></i> Link YT
+      </button>
+      <button class="tab-btn" data-tab="tab-local">
+        <i class="fa-solid fa-folder-open"></i> File MP3
+      </button>
+    </div>
+
+    <div class="tab-content active" id="tab-search">
+      <div class="search-box-wrapper">
+        <input type="text" class="search-input" id="searchInput" placeholder="Cari judul lagu, artis, atau genre...">
+        <button class="search-btn" id="searchBtn">
+          <i class="fa-solid fa-magnifying-glass"></i>
+        </button>
+      </div>
+      <div class="section-title">
+        <span>Hasil Pencarian</span>
+        <span id="searchStatus" style="font-size: 11px; color: var(--text-muted);">Siap mencari</span>
+      </div>
+      <div class="track-list" id="searchResultsList"></div>
+    </div>
+
+    <div class="tab-content" id="tab-yt">
+      <div class="yt-box-wrapper">
+        <h4>Putar dari Link YouTube / YT Music</h4>
+        <p>Tempel tautan video atau lagu YouTube (contoh: https://youtu.be/...)</p>
+        <div class="search-box-wrapper">
+          <input type="text" class="search-input" id="ytUrlInput" placeholder="Tempel URL YouTube di sini...">
+          <button class="search-btn" id="ytLoadBtn">
+            <i class="fa-solid fa-play"></i> Putar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-local">
+      <div class="local-upload-box" id="localUploadBox">
+        <i class="fa-solid fa-cloud-arrow-up"></i>
+        <h4>Pilih File MP3 dari Perangkat</h4>
+        <p>Ketuk untuk memilih banyak file audio / MP3 sekaligus</p>
+        <input type="file" id="localFileInput" multiple accept="audio/*">
+      </div>
+    </div>
+
+    <div class="section-title">
+      <span>Antrean / Playlist Tersimpan</span>
+      <button id="clearQueueBtn" style="background:none; border:none; color:var(--text-muted); font-size:12px; cursor:pointer;">Hapus Semua</button>
+    </div>
+    <div class="track-list" id="playlistQueueList"></div>
+
+  </div>
+
+  <div id="youtube-player-container">
+    <div id="youtube-player"></div>
+  </div>
+
+  <audio id="audioElement"></audio>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="./script.js"></script>
+</body>
+</html>
