@@ -1,5 +1,5 @@
 ﻿/* ==========================================================================
-   Aura Music - Modern Luxury Dark Glassmorphism Theme (Apple Music / Spotify Style)
+   Aadamzz - Modern Luxury Dark Glassmorphism Theme (Apple Music / Spotify Style)
    ========================================================================== */
 
 :root {
@@ -601,9 +601,16 @@ body {
 
 /* Tabs & Sections */
 .tabs-nav {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 32px));
+  z-index: 1100;
   display: flex;
   background: var(--surface-color);
   backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
   border: 1px solid var(--border-color);
   border-radius: 20px;
   padding: 6px;
@@ -722,6 +729,274 @@ body {
 .yt-box-wrapper p {
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+  border: 1px solid var(--border-color);
+  border-radius: 24px;
+  background: var(--surface-color);
+  backdrop-filter: blur(25px);
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+}
+
+.account-card-heading,
+.account-profile,
+.account-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.account-icon,
+.account-profile-placeholder,
+.account-list-item-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: #fff;
+  background: var(--accent-gradient);
+}
+
+.account-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  font-size: 22px;
+}
+
+.account-card-heading h4,
+.account-section-heading h4 {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.account-card-heading p,
+.account-note {
+  margin-top: 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.account-profile {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.account-profile img,
+.account-profile-placeholder {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.account-profile-placeholder {
+  font-size: 17px;
+}
+
+.account-profile-info {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.account-profile-info strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-profile-info span,
+.account-section-heading > span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.account-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.account-primary-btn,
+.account-secondary-btn {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+
+.account-primary-btn {
+  background: var(--accent-gradient);
+  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.3);
+}
+
+.account-secondary-btn {
+  border-color: var(--border-color);
+  background: var(--surface-hover);
+}
+
+.account-primary-btn:hover,
+.account-secondary-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+}
+
+.account-primary-btn:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.account-actions button[hidden],
+.account-profile img[hidden],
+.account-profile-placeholder[hidden] {
+  display: none;
+}
+
+.account-note {
+  margin: 0;
+}
+
+.account-library-card {
+  gap: 12px;
+}
+
+.account-section-heading {
+  justify-content: space-between;
+}
+
+.account-section-heading h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-section-heading h4 i {
+  color: var(--accent-glow);
+}
+
+.account-list {
+  display: flex;
+  max-height: 280px;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.account-list-item {
+  display: flex;
+  width: 100%;
+  min-height: 64px;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+
+.account-list-item:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+  background: var(--surface-hover);
+  transform: translateY(-1px);
+}
+
+.account-list-item:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.account-list-item img,
+.account-list-item-icon {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.account-list-item-icon {
+  font-size: 18px;
+}
+
+.account-list-item-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.account-list-item-info strong,
+.account-list-item-info span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-list-item-info strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.account-list-item-info span {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.account-list-item-action {
+  color: var(--accent-glow);
+  font-size: 14px;
+}
+
+.account-empty {
+  padding: 14px 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .tabs-nav {
+    gap: 3px;
+    padding: 4px;
+  }
+
+  .tab-btn {
+    min-width: 0;
+    gap: 4px;
+    padding: 10px 2px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .account-card {
+    padding: 17px;
+  }
 }
 
 #youtubeStatus {
@@ -965,6 +1240,38 @@ body {
   text-align: center;
 }
 
+.synced-lyrics {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 28vh 0;
+  text-align: center;
+}
+
+.synced-lyric-line {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 500;
+  opacity: 0.6;
+  transition: color 0.25s ease, font-size 0.25s ease, opacity 0.25s ease, transform 0.25s ease;
+}
+
+.synced-lyric-line.active {
+  color: #fff;
+  font-size: 21px;
+  font-weight: 700;
+  opacity: 1;
+  text-shadow: 0 0 22px rgba(255, 255, 255, 0.45);
+  transform: scale(1.02);
+}
+
+.plain-lyrics {
+  text-align: left;
+  white-space: pre-wrap;
+  font-family: var(--font-family);
+}
+
 .timer-options {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1008,6 +1315,17 @@ body {
 
 #youtube-player-container.active {
   display: block;
+  position: relative;
+  width: 100%;
+  min-height: 200px;
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 1;
+  border-radius: 22px;
+  overflow: hidden;
+  margin-top: 12px;
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
 }
 
 #youtube-player-container iframe {

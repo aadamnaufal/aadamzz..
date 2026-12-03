@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Aura Music - Pemutar Musik Modern</title>
+  <title>Aadamzz - Pemutar Musik Modern</title>
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#6366f1">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,7 +30,7 @@
         <div class="island-left">
           <img src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100&auto=format&fit=crop&q=60" alt="Cover" class="island-mini-art" id="islandMiniArt">
           <div class="island-info">
-            <span class="island-title" id="islandTitle">Aura Music</span>
+            <span class="island-title" id="islandTitle">Aadamzz</span>
             <span class="island-artist" id="islandArtist">Siap memutar musik</span>
           </div>
         </div>
@@ -47,7 +48,7 @@
         <div class="island-top-row">
           <img src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100&auto=format&fit=crop&q=60" alt="Cover" class="island-large-art" id="islandLargeArt">
           <div class="island-details">
-            <h4 id="islandExpTitle">Aura Music</h4>
+            <h4 id="islandExpTitle">Aadamzz</h4>
             <p id="islandExpArtist">Ketuk untuk memperkecil</p>
           </div>
           <button class="island-btn" id="islandCloseBtn">
@@ -69,7 +70,7 @@
         <div class="brand-icon">
           <i class="fa-solid fa-wave-square"></i>
         </div>
-        <h1>Aura Music</h1>
+        <h1>Aadamzz</h1>
       </div>
       <button class="install-btn" id="installAppBtn">
         <i class="fa-solid fa-download"></i> Instal App
@@ -134,6 +135,9 @@
       <button class="tab-btn" data-tab="tab-local">
         <i class="fa-solid fa-folder-open"></i> File MP3
       </button>
+      <button class="tab-btn" data-tab="tab-account">
+        <i class="fa-solid fa-user"></i> Akun
+      </button>
     </div>
 
     <div class="tab-content active" id="tab-search">
@@ -144,7 +148,7 @@
         </button>
       </div>
       <div class="section-title">
-        <span>Hasil Pencarian</span>
+        <span>Trending / Hasil Pencarian</span>
         <span id="searchStatus" style="font-size: 11px; color: var(--text-muted);">Siap mencari</span>
       </div>
       <div class="track-list" id="searchResultsList"></div>
@@ -171,6 +175,57 @@
         <p>Ketuk untuk memilih banyak file audio / MP3 sekaligus</p>
         <input type="file" id="localFileInput" multiple accept="audio/*">
       </div>
+    </div>
+
+    <div class="tab-content" id="tab-account">
+      <section class="account-card">
+        <div class="account-card-heading">
+          <div class="account-icon"><i class="fa-brands fa-youtube"></i></div>
+          <div>
+            <h4>Connect YouTube</h4>
+            <p>Hubungkan akun untuk mencari dan memutar video YouTube penuh.</p>
+          </div>
+        </div>
+        <div class="account-profile">
+          <img id="ytAccountAvatar" src="" alt="" hidden>
+          <div class="account-profile-placeholder" id="ytAccountAvatarPlaceholder">
+            <i class="fa-solid fa-user"></i>
+          </div>
+          <div class="account-profile-info">
+            <strong id="ytAccountName">Belum terhubung</strong>
+            <span id="ytAccountStatus" role="status" aria-live="polite">Hubungkan akun Google untuk memulai.</span>
+          </div>
+        </div>
+        <div class="account-actions">
+          <button class="account-primary-btn" id="ytConnectBtn" type="button">
+            <i class="fa-brands fa-youtube"></i> Connect YouTube
+          </button>
+          <button class="account-secondary-btn" id="ytDisconnectBtn" type="button" hidden>
+            Disconnect
+          </button>
+        </div>
+        <p class="account-note">Pemutaran menggunakan player resmi YouTube. Sebagian video dapat membatasi pemutaran tertanam.</p>
+      </section>
+
+      <section class="account-card account-library-card">
+        <div class="account-section-heading">
+          <h4><i class="fa-solid fa-list"></i> Playlist Saya</h4>
+          <span id="ytPlaylistsStatus">Perlu login</span>
+        </div>
+        <div class="account-list" id="ytPlaylistsList">
+          <p class="account-empty">Playlist akan muncul setelah akun terhubung.</p>
+        </div>
+      </section>
+
+      <section class="account-card account-library-card">
+        <div class="account-section-heading">
+          <h4><i class="fa-solid fa-heart"></i> Liked Music / Videos</h4>
+          <span id="ytLikedStatus">Perlu login</span>
+        </div>
+        <div class="account-list" id="ytLikedList">
+          <p class="account-empty">Video yang disukai akan muncul setelah akun terhubung.</p>
+        </div>
+      </section>
     </div>
 
     <div id="youtube-player-container">

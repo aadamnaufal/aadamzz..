@@ -1,8 +1,10 @@
 {
-  "name": "Aura Music Player",
-  "short_name": "AuraMusic",
+  "id": "./index.html",
+  "name": "Aadamzz Music Player",
+  "short_name": "Aadamzz",
   "description": "Pemutar musik modern berfitur lengkap ala Apple Music & Spotify dengan PWA support.",
   "start_url": "./index.html",
+  "categories": ["music", "entertainment"],
   "display": "standalone",
   "background_color": "#07070a",
   "theme_color": "#6366f1",
