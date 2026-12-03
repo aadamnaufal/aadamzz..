@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aura-music-v1';
+const CACHE_NAME = 'aura-music-v2';
 const ASSETS_TO_CACHE = [
   './index.html',
   './style.css',
@@ -47,7 +47,7 @@ self.addEventListener('fetch', (event) => {
         });
       }).catch(() => {
         // Fallback for offline if needed
-        if (event.request.headers.get('accept').includes('text/html')) {
+        if ((event.request.headers.get('accept') || '').includes('text/html')) {
           return caches.match('./index.html');
         }
       });

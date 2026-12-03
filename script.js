@@ -81,19 +81,35 @@ const el = {
   localFile: document.getElementById('localFileInput'),
   queueList: document.getElementById('playlistQueueList'),
   clearQueue: document.getElementById('clearQueueBtn'),
-  installBtn: document.getElementById('installAppBtn')
+  installBtn: document.getElementById('installAppBtn'),
+  lyricsBtn: document.getElementById('lyricsBtn'),
+  lyricsModal: document.getElementById('lyricsModal'),
+  lyricsClose: document.getElementById('lyricsCloseBtn'),
+  lyricsContent: document.getElementById('lyricsContent'),
+  sleepTimerBtn: document.getElementById('sleepTimerBtn'),
+  sleepTimerModal: document.getElementById('sleepTimerModal'),
+  sleepTimerClose: document.getElementById('sleepTimerCloseBtn'),
+  sleepTimerStatus: document.getElementById('sleepTimerStatus'),
+  timerOptionBtns: document.querySelectorAll('.timer-option-btn'),
+  youtubeStatus: document.getElementById('youtubeStatus'),
+  playbackStatus: document.getElementById('playbackStatus')
 };
 
 let ytPlayer = null;
 let ytApiReady = false;
 let ytProgressInterval = null;
+let lyricsRequestId = 0;
+let pendingYouTubePlay = false;
+let failedYouTubeVideoId = null;
 
 window.addEventListener('DOMContentLoaded', () => {
   loadFromLocalStorage();
   setupEventListeners();
   renderQueue();
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js').catch((error) => {
+      console.warn('Service worker registration failed:', error);
+    });
   }
   if (state.queue.length > 0) {
     loadTrack(state.currentIndex, false);
@@ -151,11 +167,17 @@ function setupEventListeners() {
       if (ytPlayer && typeof ytPlayer.seekTo === 'function' && typeof ytPlayer.getDuration === 'function') {
         const duration = ytPlayer.getDuration();
         const time = (e.target.value / 100) * duration;
-        ytPlayer.seekTo(time, true);
+        if (Number.isFinite(time) && duration > 0) {
+          try {
+            ytPlayer.seekTo(time, true);
+          } catch (error) {
+            console.warn('Unable to seek YouTube playback:', error);
+          }
+        }
       }
     } else {
       const time = (e.target.value / 100) * el.audio.duration;
-      if (!isNaN(time)) {
+      if (Number.isFinite(time)) {
         el.audio.currentTime = time;
       }
     }
@@ -163,6 +185,12 @@ function setupEventListeners() {
 
   el.audio.addEventListener('timeupdate', updateProgress);
   el.audio.addEventListener('ended', handleTrackEnded);
+  el.audio.addEventListener('error', () => {
+    if (state.queue[state.currentIndex]?.type !== 'youtube') {
+      setPlayingState(false);
+      el.playbackStatus.textContent = 'File audio gagal dimuat atau formatnya tidak didukung.';
+    }
+  });
 
   el.island.addEventListener('click', () => {
     if (!el.island.classList.contains('expanded')) {
@@ -181,6 +209,9 @@ function setupEventListeners() {
   });
 
   el.ytLoadBtn.addEventListener('click', loadYouTubeTrack);
+  el.ytUrlInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') loadYouTubeTrack();
+  });
   el.localUpload.addEventListener('click', () => el.localFile.click());
   el.localFile.addEventListener('change', handleLocalFilesUpload);
 
@@ -198,57 +229,251 @@ function setupEventListeners() {
     el.likeIcon.classList.toggle('fa-solid');
     el.likeIcon.classList.toggle('fa-regular');
   });
+
+  // --- Lyrics & Sleep Timer Events ---
+  el.lyricsBtn.addEventListener('click', () => {
+    el.lyricsModal.classList.add('active');
+    const track = state.queue[state.currentIndex];
+    if (track) {
+      if (track.type === 'youtube' && track.title.startsWith('Memuat')) {
+        el.lyricsContent.innerHTML = '<p class="lyrics-loading">Menunggu judul lagu dari YouTube...</p>';
+        fetchYouTubeMetadata(track.videoId).then((metadata) => {
+          if (state.queue[state.currentIndex] !== track) return;
+          track.title = metadata.title;
+          track.artist = metadata.artist;
+          track.artwork = metadata.artwork;
+          updateCurrentTrackDetails(track);
+          renderQueue();
+          saveToLocalStorage();
+          fetchLyrics(track.title, track.artist);
+        }).catch((error) => {
+          console.error('Unable to get track title for lyrics:', error);
+          el.lyricsContent.innerHTML = '<p style="color:var(--text-secondary); padding:30px;">Judul lagu gagal dimuat dari YouTube.</p>';
+        });
+      } else {
+        fetchLyrics(track.title, track.artist);
+      }
+    } else {
+      el.lyricsContent.innerHTML = '<p style="color:var(--text-secondary); padding:30px;">Pilih lagu terlebih dahulu untuk melihat lirik.</p>';
+    }
+  });
+
+  el.lyricsClose.addEventListener('click', () => {
+    el.lyricsModal.classList.remove('active');
+  });
+
+  el.lyricsModal.addEventListener('click', (e) => {
+    if (e.target === el.lyricsModal) el.lyricsModal.classList.remove('active');
+  });
+
+  el.sleepTimerBtn.addEventListener('click', () => {
+    el.sleepTimerModal.classList.add('active');
+  });
+
+  el.sleepTimerClose.addEventListener('click', () => {
+    el.sleepTimerModal.classList.remove('active');
+  });
+
+  el.sleepTimerModal.addEventListener('click', (e) => {
+    if (e.target === el.sleepTimerModal) el.sleepTimerModal.classList.remove('active');
+  });
+
+  el.timerOptionBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const minutes = parseInt(btn.getAttribute('data-minutes'), 10);
+      setSleepTimer(minutes);
+    });
+  });
+}
+
+// --- Auto Lyrics Helpers ---
+function cleanTrackTitle(title) {
+  if (!title) return '';
+  return title
+    .replace(/\s*[\[(][^)\]]*(?:official|lyrics?|music video|audio|visualizer|mv|hd|hq|4k)[^)\]]*[\])]/gi, ' ')
+    .replace(/\b(?:official(?:\s+(?:music\s+)?video)?|lyrics?|audio|visualizer|hq|hd|4k|mv)\b/gi, ' ')
+    .replace(/[|–—]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function fetchLyrics(trackTitle, artistName) {
+  const cleanedTitle = cleanTrackTitle(trackTitle);
+  const requestId = ++lyricsRequestId;
+  if (!cleanedTitle) {
+    el.lyricsContent.innerHTML = '<p style="color:var(--text-secondary); padding:30px;">Judul lagu tidak tersedia untuk mencari lirik.</p>';
+    return;
+  }
+  el.lyricsContent.innerHTML = '<p class="lyrics-loading">Mencari lirik otomatis...</p>';
+
+  try {
+    const query = [cleanedTitle, artistName].filter(Boolean).join(' ');
+    const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(query)}`);
+    if (!res.ok) throw new Error(`LRCLIB returned HTTP ${res.status}`);
+
+    const data = await res.json();
+    if (requestId !== lyricsRequestId) return;
+    if (Array.isArray(data) && data.length > 0) {
+      const cleanTitleLower = cleanedTitle.toLowerCase();
+      const trackMatch = data.find((track) =>
+        (track.plainLyrics || track.syncedLyrics) &&
+        cleanTrackTitle(track.trackName).toLowerCase() === cleanTitleLower
+      ) || data.find((track) => track.plainLyrics || track.syncedLyrics);
+      if (trackMatch) {
+        const lyrics = trackMatch.plainLyrics || trackMatch.syncedLyrics;
+        el.lyricsContent.innerHTML = `<div style="text-align: left; white-space: pre-wrap; font-family: var(--font-family);">${escapeHtml(lyrics)}</div>`;
+        return;
+      }
+    }
+    el.lyricsContent.innerHTML = '<p style="color:var(--text-secondary); padding:30px;">Lirik belum tersedia untuk lagu ini.</p>';
+  } catch (error) {
+    if (requestId !== lyricsRequestId) return;
+    console.error('Unable to fetch lyrics:', error);
+    el.lyricsContent.innerHTML = '<p style="color:var(--text-secondary); padding:30px;">Lirik gagal dimuat. Periksa koneksi internet lalu coba lagi.</p>';
+  }
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+// --- Sleep Timer Logic ---
+let sleepTimerInterval = null;
+let sleepTimerRemaining = 0;
+
+function setSleepTimer(minutes) {
+  clearInterval(sleepTimerInterval);
+  if (minutes <= 0) {
+    sleepTimerInterval = null;
+    sleepTimerRemaining = 0;
+    el.sleepTimerStatus.textContent = 'Sleep timer dimatikan.';
+    setTimeout(() => {
+      el.sleepTimerModal.classList.remove('active');
+      el.sleepTimerStatus.textContent = '';
+    }, 1000);
+    return;
+  }
+
+  sleepTimerRemaining = minutes * 60;
+  el.sleepTimerStatus.textContent = `Timer aktif: ${minutes} menit tersisa.`;
+
+  sleepTimerInterval = setInterval(() => {
+    sleepTimerRemaining--;
+    if (sleepTimerRemaining <= 0) {
+      clearInterval(sleepTimerInterval);
+      sleepTimerInterval = null;
+      sleepTimerRemaining = 0;
+      stopPlayer();
+      el.islandTitle.textContent = 'Sleep Timer Selesai';
+      el.islandArtist.textContent = 'Musik dihentikan otomatis';
+      el.island.classList.add('expanded');
+      el.sleepTimerStatus.textContent = 'Timer selesai! Musik dihentikan.';
+    } else {
+      const mins = Math.floor(sleepTimerRemaining / 60);
+      const secs = sleepTimerRemaining % 60;
+      el.sleepTimerStatus.textContent = `Timer aktif: ${mins}m ${secs < 10 ? '0' : ''}${secs}s tersisa.`;
+    }
+  }, 1000);
+
+  setTimeout(() => {
+    el.sleepTimerModal.classList.remove('active');
+  }, 1200);
 }
 
 // --- YouTube ID Extractor ---
 function extractYouTubeId(url) {
   if (!url) return '';
-  url = url.trim();
-  if (url.length === 11 && !url.includes('/') && !url.includes('.')) {
-    return url;
+  const value = url.trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(value)) return value;
+
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    let videoId = '';
+    if (host === 'youtu.be') {
+      videoId = parsed.pathname.split('/').filter(Boolean)[0] || '';
+    } else if (['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtube-nocookie.com'].includes(host)) {
+      videoId = parsed.searchParams.get('v') || parsed.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1] || '';
+    }
+    return /^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : '';
+  } catch (error) {
+    return '';
   }
-  const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|shorts\/|watch\?v=|&v=)([^#&?]*).*/;
-  const match = url.match(regExp);
-  return (match && match[2] && match[2].length === 11) ? match[2] : (url.length === 11 ? url : 'dQw4w9WgXcQ');
 }
 
-// --- Noembed & oEmbed Metadata Fetcher ---
 async function fetchYouTubeMetadata(videoId) {
-  const defaultMeta = {
-    title: `Video YouTube (${videoId})`,
-    artist: 'YouTube Music',
-    artwork: `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
-  };
-
+  const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
   try {
-    const res = await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${videoId}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.title) {
-        return {
-          title: data.title,
-          artist: data.author_name || defaultMeta.artist,
-          artwork: data.thumbnail_url || defaultMeta.artwork
-        };
-      }
+    const response = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(videoUrl)}`);
+    if (!response.ok) throw new Error(`noembed returned HTTP ${response.status}`);
+    const data = await response.json();
+    if (!data.title) throw new Error('noembed response did not contain a title');
+    return {
+      title: data.title,
+      artist: data.author_name || 'YouTube Music',
+      artwork: data.thumbnail_url || `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
+    };
+  } catch (error) {
+    console.warn('Unable to fetch YouTube metadata from noembed:', error);
+    try {
+      const response = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`);
+      if (!response.ok) throw new Error(`YouTube oEmbed returned HTTP ${response.status}`);
+      const data = await response.json();
+      if (!data.title) throw new Error('YouTube oEmbed response did not contain a title');
+      return {
+        title: data.title,
+        artist: data.author_name || 'YouTube Music',
+        artwork: data.thumbnail_url || `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
+      };
+    } catch (fallbackError) {
+      console.error('Unable to fetch YouTube metadata:', fallbackError);
+      throw fallbackError;
     }
-  } catch (e) {}
+  }
+}
 
+async function updateYouTubeMetadata(track, index) {
+  let metadata;
   try {
-    const res2 = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`);
-    if (res2.ok) {
-      const data2 = await res2.json();
-      if (data2 && data2.title) {
-        return {
-          title: data2.title,
-          artist: data2.author_name || defaultMeta.artist,
-          artwork: data2.thumbnail_url || defaultMeta.artwork
-        };
-      }
+    metadata = await fetchYouTubeMetadata(track.videoId);
+  } catch (error) {
+    if (state.queue[index] !== track) return;
+    track.title = `Video (${track.videoId})`;
+    track.artist = 'YouTube Music';
+    if (state.currentIndex === index && state.queue[index] === track) {
+      updateCurrentTrackDetails(track);
     }
-  } catch (e) {}
+    el.youtubeStatus.textContent = 'Judul/artis gagal dimuat dari noembed. Pemutaran tetap dapat dicoba.';
+    renderQueue();
+    saveToLocalStorage();
+    return;
+  }
 
-  return defaultMeta;
+  if (state.queue[index] !== track) return;
+  track.title = metadata.title;
+  track.artist = metadata.artist;
+  track.artwork = metadata.artwork;
+  if (state.currentIndex === index) updateCurrentTrackDetails(track);
+  el.youtubeStatus.textContent = '';
+  renderQueue();
+  saveToLocalStorage();
+}
+
+function updateCurrentTrackDetails(track) {
+  el.title.textContent = track.title;
+  el.artist.textContent = track.artist;
+  el.islandTitle.textContent = track.title;
+  el.islandArtist.textContent = track.artist;
+  el.islandExpTitle.textContent = track.title;
+  el.islandExpArtist.textContent = track.artist;
+  el.albumArt.src = track.artwork;
+  el.islandMiniArt.src = track.artwork;
+  el.islandLargeArt.src = track.artwork;
 }
 
 // --- Playback Functions ---
@@ -259,14 +484,16 @@ async function loadTrack(index, play = true) {
 
   state.currentIndex = index;
   const track = state.queue[index];
-
-  el.title.textContent = track.title || 'Unknown Title';
-  el.artist.textContent = track.artist || 'Unknown Artist';
-  el.islandTitle.textContent = track.title || 'Unknown Title';
-  el.islandArtist.textContent = track.artist || 'Unknown Artist';
-  el.islandExpTitle.textContent = track.title || 'Unknown Title';
-  el.islandExpArtist.textContent = track.artist || 'Unknown Artist';
-
+  setPlayingState(false);
+  el.playbackStatus.textContent = '';
+  el.progress.value = 0;
+  el.currentTime.textContent = '0:00';
+  el.totalDuration.textContent = '0:00';
+  updateCurrentTrackDetails({
+    title: track.title || 'Unknown Title',
+    artist: track.artist || 'Unknown Artist',
+    artwork: track.artwork || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=80'
+  });
   const artUrl = track.artwork || (track.videoId ? `https://img.youtube.com/vi/${track.videoId}/hqdefault.jpg` : 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=80');
   el.albumArt.src = artUrl;
   el.islandMiniArt.src = artUrl;
@@ -275,62 +502,38 @@ async function loadTrack(index, play = true) {
   const ytContainer = document.getElementById('youtube-player-container');
 
   if (track.type === 'youtube') {
+    pendingYouTubePlay = play;
+    failedYouTubeVideoId = null;
     el.audio.pause();
-    el.audio.currentTime = 0;
     stopYouTubeProgress();
-
-    // Fetch real metadata if title is still placeholder
-    if (track.videoId && (track.title.startsWith('Memuat') || track.title.startsWith('Video YouTube'))) {
-      fetchYouTubeMetadata(track.videoId).then(meta => {
-        track.title = meta.title;
-        track.artist = meta.artist;
-        track.artwork = meta.artwork;
-        if (state.currentIndex === index) {
-          el.title.textContent = track.title;
-          el.artist.textContent = track.artist;
-          el.islandTitle.textContent = track.title;
-          el.islandArtist.textContent = track.artist;
-          el.islandExpTitle.textContent = track.title;
-          el.islandExpArtist.textContent = track.artist;
-          el.albumArt.src = track.artwork;
-          el.islandMiniArt.src = track.artwork;
-          el.islandLargeArt.src = track.artwork;
-        }
-        renderQueue();
-        saveToLocalStorage();
-      });
-    }
-
-    if (window.location.protocol === 'file:' || !ytApiReady || !ytPlayer || typeof ytPlayer.loadVideoById !== 'function') {
-      useYouTubeIframeFallback(track.videoId, play);
+    el.audio.currentTime = 0;
+    ytContainer.classList.add('active');
+    if (ytApiReady && ytPlayer) {
+      playYouTubeInPlayer(track, play);
     } else {
-      try {
-        ytContainer.classList.remove('active');
-        ytPlayer.loadVideoById(track.videoId);
-        if (!play) ytPlayer.pauseVideo();
-        if (play) {
-          setPlayingState(true);
-          startYouTubeProgress();
-        }
-      } catch (err) {
-        useYouTubeIframeFallback(track.videoId, play);
-      }
+      setPlayingState(false);
+      el.youtubeStatus.textContent = 'Memuat YouTube Player...';
     }
   } else {
+    pendingYouTubePlay = false;
+    failedYouTubeVideoId = null;
     stopYouTubeProgress();
     ytContainer.classList.remove('active');
     if (ytPlayer && typeof ytPlayer.stopVideo === 'function') {
-      try { ytPlayer.stopVideo(); } catch (e) {}
+      try {
+        ytPlayer.stopVideo();
+      } catch (error) {
+        console.warn('Unable to stop YouTube playback:', error);
+      }
     }
     el.audio.src = track.url;
+    el.audio.volume = 1;
+    el.audio.muted = false;
     el.audio.load();
     if (play) {
-      el.audio.play().then(() => {
-        setPlayingState(true);
-      }).catch(err => {
-        console.log("Playback error:", err);
-        setPlayingState(false);
-      });
+      playAudioTrack(track);
+    } else {
+      setPlayingState(false);
     }
   }
 
@@ -338,13 +541,45 @@ async function loadTrack(index, play = true) {
   saveToLocalStorage();
 }
 
-function useYouTubeIframeFallback(videoId, play) {
-  const ytContainer = document.getElementById('youtube-player-container');
-  ytContainer.classList.add('active');
-  ytContainer.innerHTML = `<iframe width="100%" height="220" src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=${play ? 1 : 0}&enablejsapi=1" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
-  if (play) {
-    setPlayingState(true);
-    startYouTubeProgress();
+async function playAudioTrack(track) {
+  el.audio.volume = 1;
+  el.audio.muted = false;
+  try {
+    await el.audio.play();
+    if (state.queue[state.currentIndex] === track) {
+      setPlayingState(true);
+      el.playbackStatus.textContent = '';
+    }
+  } catch (error) {
+    if (state.queue[state.currentIndex] !== track) return;
+    console.error('Unable to play audio:', error);
+    setPlayingState(false);
+    el.playbackStatus.textContent = 'Audio tidak dapat diputar. Periksa format file atau izin pemutaran browser.';
+  }
+}
+
+function playYouTubeInPlayer(track, play) {
+  if (!ytApiReady || !ytPlayer || typeof ytPlayer.loadVideoById !== 'function') {
+    pendingYouTubePlay = play;
+    el.youtubeStatus.textContent = 'YouTube Player belum siap. Tunggu sebentar lalu tekan Putar lagi.';
+    return;
+  }
+  try {
+    failedYouTubeVideoId = null;
+    setPlayingState(false);
+    ytPlayer.unMute();
+    ytPlayer.setVolume(100);
+    if (play) {
+      ytPlayer.loadVideoById(track.videoId);
+    } else {
+      ytPlayer.cueVideoById(track.videoId);
+    }
+    pendingYouTubePlay = false;
+    el.youtubeStatus.textContent = '';
+  } catch (error) {
+    console.error('Unable to load YouTube video:', error);
+    el.youtubeStatus.textContent = 'YouTube gagal memuat video ini. Coba tautan lain atau muat ulang halaman.';
+    setPlayingState(false);
   }
 }
 
@@ -355,13 +590,16 @@ function startYouTubeProgress() {
       try {
         const current = ytPlayer.getCurrentTime();
         const duration = ytPlayer.getDuration();
-        if (!isNaN(duration) && duration > 0) {
+        if (Number.isFinite(current) && Number.isFinite(duration) && duration > 0) {
           const progressPercent = (current / duration) * 100;
           el.progress.value = progressPercent;
           el.currentTime.textContent = formatTime(current);
           el.totalDuration.textContent = formatTime(duration);
         }
-      } catch (e) {}
+      } catch (error) {
+        console.warn('Unable to update YouTube playback progress:', error);
+        stopYouTubeProgress();
+      }
     }
   }, 500);
 }
@@ -378,33 +616,33 @@ function togglePlayPause() {
   const track = state.queue[state.currentIndex] || state.queue[0];
 
   if (track && track.type === 'youtube') {
-    const ytContainer = document.getElementById('youtube-player-container');
-    if (ytContainer.classList.contains('active')) {
-      state.isPlaying = !state.isPlaying;
-      setPlayingState(state.isPlaying);
-      if (state.isPlaying) startYouTubeProgress();
-      else stopYouTubeProgress();
-    } else if (ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
-      try {
-        const stateYT = ytPlayer.getPlayerState();
-        if (stateYT === YT.PlayerState.PLAYING) {
-          ytPlayer.pauseVideo();
-          setPlayingState(false);
-          stopYouTubeProgress();
-        } else {
-          ytPlayer.playVideo();
-          setPlayingState(true);
-          startYouTubeProgress();
-        }
-      } catch (e) {
-        useYouTubeIframeFallback(track.videoId, !state.isPlaying);
-      }
-    } else {
-      useYouTubeIframeFallback(track.videoId, !state.isPlaying);
+    if (!ytApiReady || !ytPlayer) {
+      pendingYouTubePlay = true;
+      el.youtubeStatus.textContent = 'Memuat YouTube Player...';
+      return;
     }
-  } else {
+    try {
+      failedYouTubeVideoId = null;
+      el.youtubeStatus.textContent = '';
+      ytPlayer.unMute();
+      ytPlayer.setVolume(100);
+      if (ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
+        ytPlayer.pauseVideo();
+        setPlayingState(false);
+        stopYouTubeProgress();
+      } else {
+        ytPlayer.playVideo();
+        setPlayingState(true);
+        startYouTubeProgress();
+      }
+    } catch (error) {
+      console.error('Unable to control YouTube playback:', error);
+      el.youtubeStatus.textContent = 'Kontrol YouTube gagal. Coba muat ulang halaman.';
+      setPlayingState(false);
+    }
+  } else if (track) {
     if (el.audio.paused) {
-      el.audio.play().then(() => setPlayingState(true)).catch(() => loadTrack(state.currentIndex, true));
+      playAudioTrack(track);
     } else {
       el.audio.pause();
       setPlayingState(false);
@@ -432,24 +670,35 @@ function setPlayingState(isPlaying) {
 }
 
 function stopPlayer() {
+  pendingYouTubePlay = false;
   el.audio.pause();
   el.audio.currentTime = 0;
   stopYouTubeProgress();
   if (ytPlayer && typeof ytPlayer.stopVideo === 'function') {
-    try { ytPlayer.stopVideo(); } catch (e) {}
+    try {
+      ytPlayer.stopVideo();
+    } catch (error) {
+      console.warn('Unable to stop YouTube playback:', error);
+    }
   }
   const ytContainer = document.getElementById('youtube-player-container');
   ytContainer.classList.remove('active');
-  ytContainer.innerHTML = '';
   setPlayingState(false);
   el.title.textContent = 'Pilih Lagu';
   el.artist.textContent = 'Jelajahi sumber musik di bawah';
   el.islandTitle.textContent = 'Aura Music';
   el.islandArtist.textContent = 'Siap memutar musik';
+  el.islandExpTitle.textContent = 'Aura Music';
+  el.islandExpArtist.textContent = 'Siap memutar musik';
+  el.progress.value = 0;
+  el.currentTime.textContent = '0:00';
+  el.totalDuration.textContent = '0:00';
+  el.playbackStatus.textContent = '';
+  el.youtubeStatus.textContent = '';
 }
 
 function updateProgress() {
-  if (isNaN(el.audio.duration)) return;
+  if (!Number.isFinite(el.audio.duration) || el.audio.duration <= 0) return;
   const progressPercent = (el.audio.currentTime / el.audio.duration) * 100;
   el.progress.value = progressPercent;
   el.currentTime.textContent = formatTime(el.audio.currentTime);
@@ -502,7 +751,7 @@ function handleTrackEnded() {
   stopYouTubeProgress();
   if (state.repeatMode === 'one') {
     loadTrack(state.currentIndex, true);
-  } else if (state.currentIndex < state.queue.length - 1 || state.repeatMode === 'all') {
+  } else if (state.isShuffle || state.currentIndex < state.queue.length - 1 || state.repeatMode === 'all') {
     playNext();
   } else {
     setPlayingState(false);
@@ -520,13 +769,13 @@ async function performSearch() {
   let successInstance = '';
 
   for (const instance of state.searchInstances) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
       const response = await fetch(`${instance}/search?q=${encodeURIComponent(query)}&filter=music`, {
         signal: controller.signal
       });
-      clearTimeout(timeoutId);
+      if (!response.ok) throw new Error(`Search endpoint returned HTTP ${response.status}`);
       if (response.ok) {
         const json = await response.json();
         if (json && json.items && json.items.length > 0) {
@@ -535,7 +784,11 @@ async function performSearch() {
           break;
         }
       }
-    } catch (err) {}
+    } catch (error) {
+      console.warn(`Music search endpoint failed (${instance}):`, error);
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 
   if (!data || data.length === 0) {
@@ -568,6 +821,7 @@ function renderSearchResults(items) {
   items.forEach(item => {
     if (item.type !== 'stream' && !item.url) return;
     const videoId = extractYouTubeId(item.url);
+    if (!videoId) return;
     const track = {
       id: videoId + Math.random(),
       videoId: videoId,
@@ -581,10 +835,10 @@ function renderSearchResults(items) {
     const div = document.createElement('div');
     div.className = 'track-item';
     div.innerHTML = `
-      <img src="${track.artwork}" alt="Cover" class="track-item-img">
+      <img src="${escapeHtml(track.artwork)}" alt="Cover" class="track-item-img">
       <div class="track-item-info">
-        <h5>${track.title}</h5>
-        <p>${track.artist}</p>
+        <h5>${escapeHtml(track.title)}</h5>
+        <p>${escapeHtml(track.artist)}</p>
       </div>
       <button class="track-item-action" title="Putar"><i class="fa-solid fa-play"></i></button>
     `;
@@ -593,23 +847,7 @@ function renderSearchResults(items) {
       state.queue.push(track);
       const idx = state.queue.length - 1;
       loadTrack(idx, true);
-      const meta = await fetchYouTubeMetadata(videoId);
-      track.title = meta.title;
-      track.artist = meta.artist;
-      track.artwork = meta.artwork;
-      if (state.currentIndex === idx) {
-        el.title.textContent = track.title;
-        el.artist.textContent = track.artist;
-        el.islandTitle.textContent = track.title;
-        el.islandArtist.textContent = track.artist;
-        el.islandExpTitle.textContent = track.title;
-        el.islandExpArtist.textContent = track.artist;
-        el.albumArt.src = track.artwork;
-        el.islandMiniArt.src = track.artwork;
-        el.islandLargeArt.src = track.artwork;
-      }
-      renderQueue();
-      saveToLocalStorage();
+      updateYouTubeMetadata(track, idx);
     });
 
     el.searchResults.appendChild(div);
@@ -617,19 +855,57 @@ function renderSearchResults(items) {
 }
 
 function onYouTubeIframeAPIReady() {
-  ytApiReady = true;
   try {
     ytPlayer = new YT.Player('youtube-player', {
-      height: '0',
-      width: '0',
-      playerVars: { 'playsinline': 1 },
-      events: { 'onStateChange': onYTStateChange }
+      height: '220',
+      width: '100%',
+      playerVars: { playsinline: 1, controls: 1, rel: 0 },
+      events: {
+        onReady: () => {
+          ytApiReady = true;
+          ytPlayer.unMute();
+          ytPlayer.setVolume(100);
+          const track = state.queue[state.currentIndex];
+          if (track && track.type === 'youtube') {
+            playYouTubeInPlayer(track, pendingYouTubePlay);
+          } else {
+            el.youtubeStatus.textContent = '';
+          }
+        },
+        onStateChange: onYTStateChange,
+        onError: (event) => {
+          const track = state.queue[state.currentIndex];
+          if (!track || track.type !== 'youtube') return;
+          failedYouTubeVideoId = track.videoId;
+          console.error('YouTube Player error:', event.data);
+          setPlayingState(false);
+          el.youtubeStatus.textContent = 'YouTube tidak dapat memutar video ini. Periksa tautan atau coba video lain.';
+        }
+      }
     });
-  } catch (err) {}
+  } catch (error) {
+    console.error('Unable to initialize YouTube Player:', error);
+    el.youtubeStatus.textContent = 'YouTube Player gagal dimulai. Coba muat ulang halaman.';
+  }
 }
 
 function onYTStateChange(event) {
+  const track = state.queue[state.currentIndex];
+  if (!track || track.type !== 'youtube') return;
+  const loadedVideoId = ytPlayer && ytPlayer.getVideoData
+    ? ytPlayer.getVideoData().video_id
+    : '';
+  if (loadedVideoId && loadedVideoId !== track.videoId) return;
+
   if (event.data === YT.PlayerState.PLAYING) {
+    if (failedYouTubeVideoId === track.videoId) return;
+    if (ytPlayer.getPlayerState() !== YT.PlayerState.PLAYING) return;
+    try {
+      ytPlayer.unMute();
+      ytPlayer.setVolume(100);
+    } catch (error) {
+      console.warn('Unable to set YouTube volume:', error);
+    }
     setPlayingState(true);
     startYouTubeProgress();
   } else if (event.data === YT.PlayerState.PAUSED) {
@@ -642,11 +918,14 @@ function onYTStateChange(event) {
 
 async function loadYouTubeTrack() {
   const url = el.ytUrlInput.value.trim();
-  if (!url) return;
+  if (!url) {
+    el.youtubeStatus.textContent = 'Tempel tautan YouTube terlebih dahulu.';
+    return;
+  }
 
   const videoId = extractYouTubeId(url);
   if (!videoId) {
-    alert('URL YouTube tidak valid!');
+    el.youtubeStatus.textContent = 'URL YouTube tidak valid. Gunakan tautan youtube.com atau youtu.be.';
     return;
   }
 
@@ -663,25 +942,7 @@ async function loadYouTubeTrack() {
   const trackIndex = state.queue.length - 1;
   loadTrack(trackIndex, true);
   el.ytUrlInput.value = '';
-
-  const meta = await fetchYouTubeMetadata(videoId);
-  track.title = meta.title;
-  track.artist = meta.artist;
-  track.artwork = meta.artwork;
-
-  if (state.currentIndex === trackIndex) {
-    el.title.textContent = track.title;
-    el.artist.textContent = track.artist;
-    el.islandTitle.textContent = track.title;
-    el.islandArtist.textContent = track.artist;
-    el.islandExpTitle.textContent = track.title;
-    el.islandExpArtist.textContent = track.artist;
-    el.albumArt.src = track.artwork;
-    el.islandMiniArt.src = track.artwork;
-    el.islandLargeArt.src = track.artwork;
-  }
-  renderQueue();
-  saveToLocalStorage();
+  updateYouTubeMetadata(track, trackIndex);
 }
 
 function handleLocalFilesUpload(e) {
@@ -715,10 +976,10 @@ function renderQueue() {
     const div = document.createElement('div');
     div.className = `track-item ${index === state.currentIndex ? 'active' : ''}`;
     div.innerHTML = `
-      <img src="${track.artwork}" alt="Cover" class="track-item-img">
+      <img src="${escapeHtml(track.artwork)}" alt="Cover" class="track-item-img">
       <div class="track-item-info">
-        <h5>${track.title}</h5>
-        <p>${track.artist}</p>
+        <h5>${escapeHtml(track.title)}</h5>
+        <p>${escapeHtml(track.artist)}</p>
       </div>
       <button class="track-item-action remove-btn" title="Hapus"><i class="fa-solid fa-xmark"></i></button>
     `;
@@ -737,13 +998,26 @@ function renderQueue() {
 }
 
 function removeTrack(index) {
+  const removedTrack = state.queue[index];
+  if (!removedTrack) return;
+  const wasCurrentTrack = index === state.currentIndex;
+  const wasPlaying = state.isPlaying;
+  if (removedTrack.type === 'local' && removedTrack.url && removedTrack.url.startsWith('blob:')) {
+    URL.revokeObjectURL(removedTrack.url);
+  }
   state.queue.splice(index, 1);
-  if (state.currentIndex >= index && state.currentIndex > 0) {
+  if (state.queue.length === 0) {
+    state.currentIndex = 0;
+    stopPlayer();
+  } else if (wasCurrentTrack) {
+    state.currentIndex = Math.min(index, state.queue.length - 1);
+    loadTrack(state.currentIndex, wasPlaying);
+    return;
+  } else if (index < state.currentIndex) {
     state.currentIndex--;
   }
   saveToLocalStorage();
   renderQueue();
-  if (state.queue.length === 0) stopPlayer();
 }
 
 function saveToLocalStorage() {
@@ -762,14 +1036,15 @@ function loadFromLocalStorage() {
     if (savedQueue) {
       const parsed = JSON.parse(savedQueue);
       if (parsed && parsed.length > 0) {
-        // Cleanse old items containing "YouTube Track" or "Video YouTube" placeholders
-        state.queue = parsed.filter(t => t.type !== 'local' && t.title && !t.title.includes('YouTube Track') && !t.title.includes('Video YouTube'));
+        state.queue = parsed.filter(t => t.type !== 'local');
       }
     }
     if (savedIndex) {
       state.currentIndex = parseInt(savedIndex, 10) || 0;
     }
-  } catch (err) {}
+  } catch (error) {
+    console.warn('Unable to restore saved playlist:', error);
+  }
 
   if (!state.queue || state.queue.length === 0) {
     state.queue = [
